@@ -4,7 +4,10 @@
 
 
 void porcess(char c) {
-    
+    // delim on the input
+
+
+    // digit in the input
 }
 
 void
@@ -13,12 +16,18 @@ sixfive(int fd)
   int n;
   char c;
 
+  // initialize the state of the automata
+  state = S_DELIM_OR_NUM;
+  num = INVALID_NUM;
+
   while((n = read(fd, &c, 1)) > 0) {
     process(c);
   }
   if(n < 0){
     fprintf(2, "sixfive: read error\n");
     exit(1);
+  } else {
+    process(' ');
   }
 }
 
