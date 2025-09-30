@@ -126,7 +126,25 @@ static uint64 (*syscalls[])(void) = {
 [SYS_link]    sys_link,
 [SYS_mkdir]   sys_mkdir,
 [SYS_close]   sys_close,
+  // tuto nieco doplnit
 };
+
+
+bool allowed_path(int num, cahr *i_path) {
+  char path[MAXPATH];
+
+   if (num!=SYS_open && num!=SYS_exec) 
+    return false;
+
+   if (argstr(0, path, MAXPATH) <0) 
+    return false;
+
+   if (memcmp(path, i_path, strlen(path))) 
+    return false;
+
+  return true;
+}
+
 
 void
 syscall(void)
@@ -138,7 +156,10 @@ syscall(void)
   if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
     // Use num to lookup the system call function for num, call it,
     // and store its return value in p->trapframe->a0
-    p->trapframe->a0 = syscalls[num]();
+    if ((p->i_mask & (1 << num)) && !allowed_path(...)) 
+      p->trapframe->a0 = -1;
+    else
+      p->trapframe->a0 = syscalls[num]();
   } else {
     printf("%d %s: unknown sys call %d\n",
             p->pid, p->name, num);

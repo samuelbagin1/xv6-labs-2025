@@ -93,6 +93,15 @@ sys_kill(void)
   return kkill(pid);
 }
 
+
+uint64
+sys_interpose(void) {
+  argint(0, myproc()->i_mask);
+  if (argstr(1, myproc()->i_path, MAXPATH) < 0) return -1;
+  
+  return 0;
+ }
+
 // return how many clock tick interrupts have occurred
 // since start.
 uint64
