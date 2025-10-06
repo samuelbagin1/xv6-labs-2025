@@ -273,10 +273,6 @@ kfork(void)
   }
   np->sz = p->sz;
 
-  // copy interpose data information
-  np->i_mask = p->i_mask;
-  safestrcpy(np->i_path, p->i_path, sizeof(p->i_path));
-
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
 
