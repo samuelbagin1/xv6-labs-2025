@@ -57,9 +57,73 @@ main(int argc, char *argv[])
   exit(0);
 }
 
+
+/*
+    1 B (bajt) = 8 bitov
+
+    'char, unsigned char' - 1 bajt
+    'short, unsigned short' - 2 bajty
+    'int, unsigned int' - 4 bajty
+    'float' - 4 bajty
+    'pointer' - 8 bajtov
+    'double' - 8 bajtov
+    'long, unsigned long' - 8 bajtov
+    'long long, unsigned long long' - 8 bajtov
+    'long double' - 16 bajtov
+*/
+
 void
 memdump(char *fmt, char *data)
 {
-  // Your code here.
+  
+  for (int i = 0; fmt[i]!='\0'; i++) {
+
+    switch (fmt[i]) {
+      case 'i': {
+        int value = *(int*)data;
+        printf("%d\n", value);
+        data += sizeof(int);
+        break;
+      }
+      case 'p': {
+        unsigned long value = *(unsigned long*)data;
+        printf("%lx\n", value);
+        data += sizeof(unsigned long);
+        break;
+      }
+      case 'h': {
+        short value = *(short*) data;
+        printf("%d\n", value);
+        data += sizeof(short);
+        break;
+      }
+      case 'c': {
+        char value = * data;
+        printf("%c\n", value);
+        data += sizeof(char);
+        break;
+      }
+      case 's': {
+        char *value = *(char**) data;
+        printf("%s\n", value);
+        data += sizeof(char*);
+        break;
+      }
+      case 'S': {
+        int j=0;
+
+        while (data[j]!='\0') {
+          printf("%c", data[j]);
+          j++;
+        }
+        printf("\n");
+        data += j + 1; // +1 to skip the null terminator
+        break;
+      }
+      default: {
+        break;
+      }
+    }
+  }
 
 }
