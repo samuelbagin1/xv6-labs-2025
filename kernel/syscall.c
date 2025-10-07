@@ -101,6 +101,7 @@ extern uint64 sys_unlink(void);
 extern uint64 sys_link(void);
 extern uint64 sys_mkdir(void);
 extern uint64 sys_close(void);
+extern uint64 sys_interpose(void);
 
 // An array mapping syscall numbers from syscall.h
 // to the function that handles the system call.
@@ -126,6 +127,7 @@ static uint64 (*syscalls[])(void) = {
 [SYS_link]    sys_link,
 [SYS_mkdir]   sys_mkdir,
 [SYS_close]   sys_close,
+[SYS_interpose] sys_interpose,
 };
 
 void
@@ -134,7 +136,46 @@ syscall(void)
   int num;
   struct proc *p = myproc();
 
-  num = p->trapframe->a7;
+  num = p->trapframe->a7; // cislo syscallu z registra a7
+
+  // kontrola ci je syscall maskovany
+  // (1 << num) vytvori bitovu masku pre tenro syscall
+  // & operacia zisti ci je tento bit nastaveny v interpose_mask
+  if (p->interpose_mask & (1 << num)) {
+
+
+    // pre open a exec - skontroluj cestu
+    // SYS_open a SYS_exec pouzivaju cestu ako 1. argument a0
+    if (num == SYS_open || num == SYS_exec) {
+      char syscall_path[MAXPATH]; // buffer pre cestu z argumentu
+
+      // ziskaj cestu z 1. argumentu syscallu
+      // argstr(arg_pozicia, buffer, max_len) - bezpecne citanie stringu
+      if (argstr(0, syscall_path, MAXPATH) >= 0) {
+
+        // porovnaj pozadovanu cestu s povolenou cestou
+        // strncmp(s1, s2, n) vracia 0 ak su stringy rovnake
+        if (strncmp(syscall_path, p->interpose_path, MAXPATH) == 0) {
+          // cesta sa zhoduje -> povol syscall
+          // zavolaj povodny syscall normalne (index do syscalls[])
+          p->trapframe->a0 = syscalls[num]();
+          return; // done, syscall sa vykonal
+        }
+      }
+    }
+
+
+    // inak zablokuj
+    // sem sa dostane ak:
+    // - cesta sa nezhoduje
+    // - nie je to open/exec ale je maskovany
+    // - argstr zlyhalo
+    p->trapframe->a0 = -1;  // chyba
+    return; // syscall sa nevykonal
+  }
+
+
+  // syscall nie je maskovany, vykonaj ho normalne
   if(num > 0 && num < NELEM(syscalls) && syscalls[num]) {
     // Use num to lookup the system call function for num, call it,
     // and store its return value in p->trapframe->a0

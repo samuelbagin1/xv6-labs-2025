@@ -63,6 +63,27 @@ sys_sbrk(void)
 }
 
 uint64
+sys_interpose(void) {
+  int mask;
+  uint64 path_addr;
+
+  // ziskaj argumenty: argint pre int, argaddr pre pointer
+  argint(0, &mask);
+  argaddr(1, &path_addr);
+
+  struct proc *p = myproc();
+
+  // bezpecne skopiruj cestu z userspace do kernel bufferu
+  // safestrcpy(dst, src, max_len) - ochrana proti buffer overflow
+  safestrcpy(p->interpose_path, (char*)path_addr, MAXPATH);
+
+  // uloz masku zakazanych syscallov
+  p->interpose_mask = mask;
+
+  return 0;
+}
+
+uint64
 sys_pause(void)
 {
   int n;
