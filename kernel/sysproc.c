@@ -105,3 +105,22 @@ sys_uptime(void)
   release(&tickslock);
   return xticks;
 }
+
+uint64
+sys_sigalarm(void)
+{
+  argint(0, &myproc()->interval);
+  argaddr(1, &myproc()->handler);
+  myproc()->ticks = 0;
+  myproc()->in_progress = 0;
+  return 0;
+}
+
+uint64
+sys_sigreturn(void)
+{
+  // obnov p->trapframe z niekade
+  myproc()->trapframe[0] = myproc()->trapframe[1];
+  myproc()->in_progress = 0;
+  return myproc()->trapframe->a0;
+}
