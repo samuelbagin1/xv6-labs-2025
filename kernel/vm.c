@@ -307,12 +307,15 @@ uvmcopy(pagetable_t old, pagetable_t new, uint64 sz)
     if((*pte & PTE_V) == 0)
       continue;   // physical page hasn't been allocated
     pa = PTE2PA(*pte);
+
+    // zrus PTE_W a pridaj PTE_C u rodica aj u potomka
+    if (*pte & PTE_W) *pte ^= PTE_W | PTE_C;
     flags = PTE_FLAGS(*pte);
-    if((mem = kalloc()) == 0)
-      goto err;
-    memmove(mem, (char*)pa, PGSIZE);
-    if(mappages(new, i, PGSIZE, (uint64)mem, flags) != 0){
-      kfree(mem);
+    //if((mem = kalloc()) == 0)
+      //goto err;
+    //memmove(mem, (char*)pa, PGSIZE);
+    if(mappages(new, i, PGSIZE, pa, flags) != 0){
+      //kfree(mem);
       goto err;
     }
   }
@@ -358,6 +361,13 @@ copyout(pagetable_t pagetable, uint64 dstva, char *src, uint64 len)
     }
 
     pte = walk(pagetable, va0, 0);
+    if ((*pte & PTE_C) != 0) {
+      if (vmfault(pagetable, va0, 0) == 0) {
+        return -1;
+        // TODO: tyzdnova chyba
+      }
+    }
+      
     // forbid copyout over read-only user text pages.
     if((*pte & PTE_W) == 0)
       return -1;
@@ -452,27 +462,41 @@ copyinstr(pagetable_t pagetable, char *dst, uint64 srcva, uint64 max)
 uint64
 vmfault(pagetable_t pagetable, uint64 va, int read)
 {
+  pte_t *pte;
   uint64 mem;
   struct proc *p = myproc();
+  int flags = PTE_W | PTE_U | PTE_R;
 
   if (va >= p->sz)
     return 0;
   va = PGROUNDDOWN(va);
-  if(ismapped(pagetable, va)) {
+  if((pte = ismapped(pagetable, va)) && !(*pte & PTE_C)) {
     return 0;
   }
   mem = (uint64) kalloc();
   if(mem == 0)
     return 0;
   memset((void *) mem, 0, PGSIZE);
-  if (mappages(p->pagetable, va, PGSIZE, mem, PTE_W|PTE_U|PTE_R) != 0) {
+  // pte is not null only if PTE_C
+  if (pte) {
+    // skopituj udaje do noveho ramca
+    memmove((char*) mem, (char*) PTE2PA(*pte), PGSIZE);
+    // uprav priznaky: odstran PTE_C, pridaj PTE_W
+    flags = PTE_FLAGS(*pte) ^ (PTE_W | PTE_C);
+    // odstran staru sipku
+    // uvmunmap(pagetable_t pagetable, uint64 va, uint64 npages, int do_free)
+    uvmunmap(p->pagetable, va, 1, 1);
+    // vytvor novu sipku
+    mappages(p->pagetable, va, PGSIZE, mem, flags);
+  }
+  if (mappages(p->pagetable, va, PGSIZE, mem, flags) != 0) {
     kfree((void *)mem);
     return 0;
   }
   return mem;
 }
 
-int
+pte_t *
 ismapped(pagetable_t pagetable, uint64 va)
 {
   pte_t *pte = walk(pagetable, va, 0);
