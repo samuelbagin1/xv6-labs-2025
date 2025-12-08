@@ -417,16 +417,18 @@ bmap(struct inode *ip, uint bn)
     }
     return addr;
   }
-  bn -= NDIRECT;
+  bn -= NINDIRECT;    // modified: NINDIRECT
 
-  if(bn < NINDIRECT){
+  if(bn < NINDIRECT*NINDIRECT){   // modified: NINDIRECT*NINDIRECT
     // Load indirect block, allocating if necessary.
-    if((addr = ip->addrs[NDIRECT]) == 0){
+    if((addr = ip->addrs[NDIRECT+1]) == 0){ // added: +1
       addr = balloc(ip->dev);
       if(addr == 0)
         return 0;
-      ip->addrs[NDIRECT] = addr;
+      ip->addrs[NDIRECT+1] = addr;  // added: +1
     }
+
+    /*  THIS COPY
     bp = bread(ip->dev, addr);
     a = (uint*)bp->data;
     if((addr = a[bn]) == 0){
@@ -437,6 +439,41 @@ bmap(struct inode *ip, uint bn)
       }
     }
     brelse(bp);
+    */
+
+    // first iteration for root double indirect: bn / NINDIRECT
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    if((addr = a[bn / NINDIRECT]) == 0){   // added: / NINDIRECT
+      addr = balloc(ip->dev);
+      if(!addr){                  // added: !
+        brelse(bp);               // content of if moved below if, added: brelse(bp), return 0
+        return 0;
+      }
+
+      a[bn / NINDIRECT] = addr;   // added: / NINDIRECT
+      log_write(bp);
+    }
+    brelse(bp);
+
+
+    // second iteration for second-level: bn % NINDIRECT
+    bp = bread(ip->dev, addr);
+    a = (uint*)bp->data;
+    if((addr = a[bn % NINDIRECT]) == 0){   // added: / NINDIRECT
+      addr = balloc(ip->dev);
+      if(!addr){                  // added: !
+        brelse(bp);               // content of if moved below if, added: brelse(bp), return 0
+        return 0;
+      }
+
+      a[bn % NINDIRECT] = addr;   // added: / NINDIRECT
+      log_write(bp);
+    }
+    brelse(bp);
+
+
+
     return addr;
   }
 
@@ -459,17 +496,30 @@ itrunc(struct inode *ip)
     }
   }
 
-  if(ip->addrs[NDIRECT]){
-    bp = bread(ip->dev, ip->addrs[NDIRECT]);
+
+
+  if(ip->addrs[NDIRECT+1]){         // added: +1
+    bp = bread(ip->dev, ip->addrs[NDIRECT+1]);  // added: +1
     a = (uint*)bp->data;
     for(j = 0; j < NINDIRECT; j++){
-      if(a[j])
+      if(a[j]) {
+        /* ADDED */
+        struct buf *bp2 = bread(ip->dev, a[j]);
+        uint *a2 = (uint*) bp2->data;
+        for (int jj=0; jj<NINDIRECT; jj++) {
+          if (a2[jj]) bfree(ip->dev, a2[jj]);
+        }
+        brelse(bp2);
+        /* ADDED */
         bfree(ip->dev, a[j]);
+      }
     }
     brelse(bp);
-    bfree(ip->dev, ip->addrs[NDIRECT]);
-    ip->addrs[NDIRECT] = 0;
+    bfree(ip->dev, ip->addrs[NDIRECT+1]); // added: +1
+    ip->addrs[NDIRECT+1] = 0;             // added: +1
   }
+
+
 
   ip->size = 0;
   iupdate(ip);
