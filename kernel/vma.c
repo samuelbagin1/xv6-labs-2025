@@ -239,5 +239,34 @@ vmafault(pagetable_t pagetable, uint64 va, int write)
 {
   // YOUR CODE HERE.
 
-  return 0;
+  /* ADDED */
+  // find its structure
+  struct vma *vma = vmafind(&myproc->vma, va);
+  if (vma==0) return 0;
+
+  if (write && !(vma->prot & PROT_WRITE)) return 0;
+
+  uint64 mem = (uint64) kalloc();   // allocate 1 RAM
+  if (!mem) return 0;
+  memset((void*) mem, 0, PGSIZE);   // annulate
+
+  // copy data from file
+  ilock(vma->fd->ip);
+  uint off = PGROUNDDOWN(va) - vma->addr + vma->offset;
+  readi(vma->fd->ip, 0, mem, off, PGSIZE);
+  iunlock(vma->fd->ip);
+
+
+  // map scope on page, where fault was raised
+  int flags = PTE_U;
+  if (vma->prot & PROT_READ) flags |= PTE_R;
+  if (vma->prot & PROT_WRITE) flags |= PTE_W;
+  if (mappages(pagetable, PGROUNDDOWN(va), PGSIZE, mem, flags) != 0) {
+    kfree((void*) mem);
+    return 0;
+  }
+
+  return mem;
+  /* ADDED */
+
 }

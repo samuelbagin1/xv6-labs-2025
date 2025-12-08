@@ -556,6 +556,39 @@ sys_mmap(void)
 {
   // YOUR CODE HERE.
 
+  /* ADDED */
+  uint64 addr, len, offset;
+  int prot, flags;
+  struct file *fd;
+
+
+  // argument load
+  argaddr(0, &addr);
+  argaddr(1, &len);
+  argint(2, &prot);
+  argint(3, &flags);
+  if (argfd(4, 0, &fd) < 0) return -1;
+  argaddr(5, &offset);
+  
+  
+  // argument conditions
+  if (addr) return -1;    // has to be 0
+  if (!len) return -1;    // cannot be 0
+  if (prot!=PROT_READ && prot!=PROT_WRITE && prot!=( PROT_READ | PROT_WRITE )) return -1; // is read or write or both
+  if (prot & PROT_WRITE) prot|=PROT_READ;   // if is write then it has to be read
+  if (flags!=MAP_SHARED && flags!=MAP_PRIVATE) return -1;   // only shared or private
+  if (offset) return -1;  // offset has to be 0
+  if (flags & MAP_SHARED && prot & PROT_WRITE && !fd->writable) return -1;  // if we want shared file with write access, but its not opened raise fault
+
+
+  struct vma *v = vmaalloc(&myproc()->vma, addr, len, fd);
+  v->prot = prot;
+  v->flags = flags;
+  v->offset = offset;
+
+  return v->addr;
+  /* ADDED */
+
   return -1;
 }
 
@@ -578,6 +611,22 @@ uint64
 sys_munmap(void)
 {
   // YOUR CODE HERE.
+
+  /* ADDED */
+  uint64 addr, len;
+
+  argaddr(0, &addr);
+  argaddr(1, &len);
+
+  if (addr % PGSIZE != 0) return -1;
+  if (len == 0) return 0;
+
+  struct vma *vma = vmafind(&myproc()->vma, addr);
+  if (vma==0) return -1;
+
+  vmaunmap(vma, addr, len);
+  return 0;
+  /* ADDED */
 
   return -1;
 }
